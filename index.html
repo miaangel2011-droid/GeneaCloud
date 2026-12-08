@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0B1F3A">
+<title>GeneaCloud</title>
+<style>
+:root{--b:#0B1F3A;--b2:#16335d;--g:#C9A24B;--gl:#f3e9d0;--bg:#f6f7f9;--t:#1b2433;--m:#66728a;--l:#dde2ea}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--t)}
+h1,h2,h3,.logo{font-family:Palatino,"Palatino Linotype",Georgia,serif;margin:0;font-weight:600}
+header{background:var(--b);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+.logo{font-size:21px;flex:1}.logo b{color:var(--g);font-weight:600}
+header button{background:none;border:1px solid #ffffff55;color:#fff;border-radius:6px;padding:5px 10px;font-size:13px}
+nav{display:flex;overflow-x:auto;background:var(--b2);position:sticky;top:50px;z-index:4}
+nav button{flex:1;min-width:90px;background:none;border:0;border-bottom:3px solid transparent;color:#c9d3e6;padding:10px 8px;font-size:14px}
+nav button.on{color:#fff;border-color:var(--g)}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--l);border-radius:10px;padding:14px;margin-bottom:12px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.grid .card{margin:0}
+.big{font:600 34px Palatino,Georgia,serif;color:var(--b)}.mut{color:var(--m);font-size:13px}
+button.p{background:var(--b);color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer}
+button.g{background:var(--g);color:var(--b);border:0;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer}
+button.s{background:#fff;color:var(--b);border:1px solid var(--l);border-radius:8px;padding:7px 11px;font-size:13px;cursor:pointer}
+button:disabled{opacity:.5}
+input,select,textarea{width:100%;padding:9px;border:1px solid #c5ccd8;border-radius:8px;font:inherit;background:#fff;margin:3px 0 10px}
+label{font-size:13px;color:var(--m)}textarea{min-height:70px}
+:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:130px}
+.bar{height:10px;background:var(--l);border-radius:6px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--g)}
+.li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--l);cursor:pointer}.li:last-child{border:0}
+.tag{font-size:12px;background:var(--gl);color:#6b5217;border-radius:10px;padding:2px 8px;white-space:nowrap}
+.warn{background:#fff8e6;border-left:4px solid var(--g);padding:8px 12px;border-radius:6px;margin:6px 0;font-size:14px}
+#modal{position:fixed;inset:0;background:#0b1f3a99;display:none;align-items:flex-end;justify-content:center;z-index:20}
+#modal.on{display:flex}#modal>div{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px}
+@media(min-width:700px){#modal{align-items:center}#modal>div{border-radius:16px}}
+.tree{position:relative;overflow:auto;background:#fff;border:1px solid var(--l);border-radius:10px}
+.pc{position:absolute;width:150px;height:60px;border:1px solid var(--b);border-top:4px solid var(--g);background:#fff;border-radius:8px;padding:5px 8px;font-size:13px;line-height:1.25;cursor:pointer;overflow:hidden}
+.pc b{display:block;color:var(--b)}.pc span{color:var(--m);font-size:12px}
+.auth{max-width:400px;margin:8vh auto;padding:20px}.auth h1{color:var(--b);font-size:32px}.auth h1 b{color:var(--g)}
+</style></head><body>
+<div id="app"></div><div id="modal"></div>
+<!--
+  ARCHITECTURE PRÉVUE POUR PAYPAL (non activée dans cette version) :
+  - Aucun paiement, aucune clé PayPal dans ce fichier.
+  - Plus tard : PayPal Checkout côté navigateur, puis une fonction serveur (Cloud Function)
+    vérifie le paiement auprès de PayPal avec la clé secrète stockée côté serveur uniquement,
+    et écrit l'état de l'abonnement dans users/{uid}/abonnement/statut.
+  - Cette donnée est en lecture seule pour l'application (voir regles-firebase.txt).
+-->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ====== COLLEZ ICI LA CONFIGURATION DE VOTRE PROJET FIREBASE (Paramètres du projet > Vos applications) ======
+const CFG={apiKey:"",authDomain:"",projectId:"",appId:""};
+// =========================================================================================================
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=$('#app');
+if(!CFG.apiKey||!CFG.projectId){app.innerHTML='<div class="auth"><h1>Genea<b>Cloud</b></h1><div class="card"><h3>Configuration requise</h3><p>Ouvrez <code>index.html</code> et collez la configuration de votre projet Firebase dans <code>CFG</code>, en haut du script.</p></div></div>';throw new Error('Configuration Firebase manquante')}
+firebase.initializeApp(CFG);
+const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldValue,TS=FV.serverTimestamp();
+const TYPES=['Acte de naissance','Acte de mariage','Acte de décès','Document foncier','Photo','Courrier ou témoignage','Autre'];
+let S={u:null,trees:[],tid:null,people:[],docs:[],v:'dash',q:'',reg:false,err:'',link:null},subs=[],subs2=[];
+const T=()=>S.trees.find(t=>t.id===S.tid),base=()=>db.collection('users').doc(S.u.uid).collection('trees'),col=n=>base().doc(S.tid).collection(n);
+const P=id=>S.people.find(p=>p.id===id),nm=p=>p?(`${p.prenom||''} ${p.nom||''}`.trim()||'Sans nom'):'—';
+const yr=d=>(String(d||'').match(/\d{4}/)||[''])[0],norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ʻ'’`ʼ]/g,'').toLowerCase().trim();
+const ms=x=>x&&x.toMillis?x.toMillis():Date.now(),frd=m=>new Date(m).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
+const life=p=>(yr(p.naissance)||yr(p.deces))?`${yr(p.naissance)||'?'} – ${yr(p.deces)||''}`:'';
+const fail=e=>{console.error(e);alert(e.code==='permission-denied'?'Action refusée par les règles de sécurité. Vérifiez que le contenu de regles-firebase.txt est bien publié dans Firestore.':'Erreur : '+e.message)};
+
+auth.onAuthStateChanged(u=>{subs.forEach(f=>f());subs2.forEach(f=>f());subs=[];subs2=[];S={...S,u,trees:[],tid:null,people:[],docs:[],v:'dash'};
+ if(u)subs.push(base().onSnapshot(s=>{S.trees=s.docs.map(d=>({id:d.id,...d.data()}));if(S.tid&&!T())pickTree(null);else render()},fail));render()});
+function pickTree(id){subs2.forEach(f=>f());subs2=[];S.tid=id;S.people=[];S.docs=[];S.v='dash';S.q='';
+ if(id){subs2.push(col('people').onSnapshot(s=>{S.people=s.docs.map(d=>({id:d.id,...d.data()}));render()},fail));subs2.push(col('docs').onSnapshot(s=>{S.docs=s.docs.map(d=>({id:d.id,...d.data()}));render()},fail))}render();scrollTo(0,0)}
+function go(v){S.v=v;render();scrollTo(0,0)}
+
+// ---------- Compte ----------
+async function doAuth(){const e=$('#em').value.trim(),p=$('#pw').value;S.err='';
+ try{if(S.reg){if(p.length<8)throw{message:'Le mot de passe doit contenir au moins 8 caractères.'};await auth.createUserWithEmailAndPassword(e,p)}else await auth.signInWithEmailAndPassword(e,p)}
+ catch(x){S.err={'auth/invalid-credential':'E-mail ou mot de passe incorrect.','auth/email-already-in-use':'Cette adresse est déjà utilisée.','auth/invalid-email':'Adresse e-mail invalide.','auth/weak-password':'Mot de passe trop faible.','auth/too-many-requests':'Trop d’essais. Patientez quelques minutes.','auth/network-request-failed':'Pas de connexion internet.','auth/operation-not-allowed':'La connexion par e-mail n’est pas activée dans Firebase Authentication.'}[x.code]||x.message;render()}}
+async function reset(){const e=$('#em').value.trim();if(!e)return alert('Saisissez d’abord votre e-mail.');try{await auth.sendPasswordResetEmail(e);alert('E-mail de réinitialisation envoyé.')}catch(x){fail(x)}}
+function authView(){return`<div class="auth"><h1>Genea<b>Cloud</b></h1><p class="mut">Vos ancêtres, vos recherches et vos archives de famille, au même endroit. Gratuit.</p><div class="card">
+<h3>${S.reg?'Créer un compte':'Se connecter'}</h3>${S.err?`<div class="warn">${esc(S.err)}</div>`:''}
+<label>E-mail</label><input id="em" type="email" autocomplete="email"><label>Mot de passe${S.reg?' (8 caractères minimum)':''}</label><input id="pw" type="password" autocomplete="${S.reg?'new-password':'current-password'}">
+<button class="p" style="width:100%" onclick="doAuth()">${S.reg?'Créer mon compte':'Me connecter'}</button>
+<p style="text-align:center"><a href="#" onclick="S.reg=!S.reg;S.err='';render();return false">${S.reg?'J’ai déjà un compte':'Créer un compte'}</a>${S.reg?'':' · <a href="#" onclick="reset();return false">Mot de passe oublié</a>'}</p></div></div>`}
+
+// ---------- Arbres ----------
+async function newTree(){const n=$('#tn').value.trim();if(!n)return alert('Donnez un nom à l’arbre.');if(n.length>120)return alert('Nom trop long.');
+ try{const r=base().doc();await r.set({name:n,createdAt:TS});pickTree(r.id)}catch(e){fail(e)}}
+async function delTree(){if(!confirm('Supprimer définitivement cet arbre, toutes ses personnes et ses références de documents ?'))return;
+ try{for(const n of['people','docs']){const s=await col(n).get();for(let i=0;i<s.docs.length;i+=400){const b=db.batch();s.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}}const id=S.tid;await base().doc(id).delete();pickTree(null)}catch(e){fail(e)}}
+function homeView(){return`<main><h2>Mes arbres</h2><br>
+${S.trees.map(t=>`<div class="card li" onclick="pickTree('${t.id}')"><b>${esc(t.name)}</b><span class="tag">Ouvrir</span></div>`).join('')||'<div class="card mut">Vous n’avez pas encore d’arbre. Créez le premier ci-dessous, par exemple au nom de votre famille.</div>'}
+<div class="card"><h3>Nouvel arbre</h3><br><label>Nom de la famille ou de la branche</label><input id="tn" maxlength="120" placeholder="Famille …"><button class="g" onclick="newTree()">Créer l’arbre</button></div></main>`}
+
+// ---------- Personnes ----------
+function opts(sel,ex){return'<option value="">— Non renseigné —</option>'+S.people.filter(p=>p.id!==ex).sort((a,b)=>nm(a).localeCompare(nm(b))).map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${esc(nm(p))} ${life(p)}</option>`).join('')}
+function form(id,pre={},link){const p=id?P(id):pre,fld=(k,l,ph='',max=100)=>`<label>${l}</label><input id="f_${k}" maxlength="${max}" value="${esc(p[k])}" placeholder="${ph}">`;
+ S.link=link||null;openM(`<h2>${id?'Modifier la fiche':'Nouvelle personne'}</h2><p class="mut">Écrivez les noms et les lieux tels qu’ils figurent dans l’acte. Laissez vide ce que vous ne savez pas : rien n’est déduit à votre place.</p>
+ <div class="row">${fld('prenom','Prénom(s)')}${fld('nom','Nom')}</div>
+ <label>Sexe</label><select id="f_sexe">${[['','Non précisé'],['F','Femme'],['M','Homme']].map(a=>`<option value="${a[0]}"${p.sexe===a[0]?' selected':''}>${a[1]}</option>`).join('')}</select>
+ <div class="row">${fld('naissance','Naissance : date','JJ/MM/AAAA ou année',40)}${fld('lieuNaissance','Naissance : lieu','Commune, île',150)}</div>
+ <div class="row">${fld('mariage','Mariage : date','JJ/MM/AAAA ou année',40)}${fld('lieuMariage','Mariage : lieu','Commune, île',150)}</div>
+ <div class="row">${fld('deces','Décès : date','JJ/MM/AAAA ou année',40)}${fld('lieuDeces','Décès : lieu','Commune, île',150)}</div>
+ <label>Père</label><select id="f_pereId">${opts(p.pereId,id)}</select><label>Mère</label><select id="f_mereId">${opts(p.mereId,id)}</select><label>Conjoint(e)</label><select id="f_conjointId">${opts(p.conjointId,id)}</select>
+ <label>Biographie</label><textarea id="f_bio" maxlength="5000">${esc(p.bio)}</textarea><label>Sources (actes, archives consultées)</label><textarea id="f_sources" maxlength="5000">${esc(p.sources)}</textarea><label>Notes de recherche (pistes, questions)</label><textarea id="f_notes" maxlength="5000">${esc(p.notes)}</textarea>
+ <div class="row"><button class="s" onclick="closeM()">Annuler</button><button class="g" onclick="savePerson('${id||''}')">Enregistrer</button></div>`)}
+function desc(id){const s=new Set(),q=[id];while(q.length){const x=q.pop();S.people.forEach(p=>{if((p.pereId===x||p.mereId===x)&&!s.has(p.id)){s.add(p.id);q.push(p.id)}})}return s}
+async function savePerson(id){const f=k=>$('#f_'+k).value.trim(),d={};
+ ['prenom','nom','sexe','naissance','lieuNaissance','mariage','lieuMariage','deces','lieuDeces','pereId','mereId','conjointId','bio','sources','notes'].forEach(k=>d[k]=f(k));
+ if(!d.prenom&&!d.nom)return alert('Indiquez au moins un prénom ou un nom.');
+ if(d.pereId&&d.pereId===d.mereId)return alert('Le père et la mère doivent être deux personnes différentes.');
+ if(id){const ds=desc(id);if([d.pereId,d.mereId,d.conjointId].some(x=>x&&ds.has(x)))return alert('Un parent ou un conjoint ne peut pas être un descendant de cette personne.')}
+ const b=db.batch(),C=col('people'),ref=id?C.doc(id):C.doc(),old=id?P(id).conjointId:'';d.updatedAt=TS;
+ id?b.update(ref,d):b.set(ref,{...d,createdAt:TS});
+ if(old&&old!==d.conjointId)b.update(C.doc(old),{conjointId:'',updatedAt:TS});
+ if(d.conjointId){const o=P(d.conjointId);if(o&&o.conjointId&&o.conjointId!==ref.id)b.update(C.doc(o.conjointId),{conjointId:'',updatedAt:TS});b.update(C.doc(d.conjointId),{conjointId:ref.id,updatedAt:TS})}
+ if(S.link&&!id)b.update(C.doc(S.link.of),{[d.sexe==='F'?'mereId':'pereId']:ref.id,updatedAt:TS});
+ try{await b.commit();closeM()}catch(e){fail(e)}}
+function addRel(id,k){const p=P(id),pre={};
+ if(k==='enfant'){const f=p.sexe==='F'?'mereId':'pereId',g=f==='mereId'?'pereId':'mereId';pre[f]=id;if(p.conjointId)pre[g]=p.conjointId;if(p.sexe==='M')pre.nom=p.nom;form(null,pre)}
+ else if(k==='frere'){if(!p.pereId&&!p.mereId)return alert('Pour ajouter un frère ou une sœur, renseignez d’abord le père ou la mère de '+nm(p)+'.');form(null,{nom:p.nom,pereId:p.pereId||'',mereId:p.mereId||''})}
+ else if(k==='conjoint')form(null,{conjointId:id});
+ else form(null,{nom:p.nom},{of:id})}
+async function delPerson(id){if(!confirm('Supprimer cette fiche ? Les liens vers cette personne seront retirés. Les références de documents restent.'))return;
+ const b=db.batch(),C=col('people');b.delete(C.doc(id));
+ S.people.forEach(p=>['pereId','mereId','conjointId'].forEach(k=>{if(p[k]===id)b.update(C.doc(p.id),{[k]:'',updatedAt:TS})}));
+ S.docs.forEach(d=>{if(d.personId===id)b.update(col('docs').doc(d.id),{personId:'',updatedAt:TS})});
+ try{await b.commit();closeM()}catch(e){fail(e)}}
+function fiche(id){const p=P(id);if(!p)return;const kids=S.people.filter(c=>c.pereId===id||c.mereId===id),ds=S.docs.filter(d=>d.personId===id),
+ sib=S.people.filter(s=>s.id!==id&&((p.pereId&&s.pereId===p.pereId)||(p.mereId&&s.mereId===p.mereId)));
+ const lk=(x,l)=>x&&P(x)?`<div class="li" onclick="fiche('${x}')"><span>${l}</span><b>${esc(nm(P(x)))}</b></div>`:'';
+ const ev=(l,d,lieu)=>d||lieu?`<div class="li" style="cursor:default"><span>${l}</span><b>${esc([d,lieu].filter(Boolean).join(' — '))}</b></div>`:'';
+ const tx=(l,v)=>v?`<h3 style="margin-top:14px">${l}</h3><p>${esc(v).replace(/\n/g,'<br>')}</p>`:'';
+ openM(`<h2>${esc(nm(p))}</h2><div class="mut">${life(p)}</div><br>${ev('Naissance',p.naissance,p.lieuNaissance)}${ev('Mariage',p.mariage,p.lieuMariage)}${ev('Décès',p.deces,p.lieuDeces)}
+ ${lk(p.pereId,'Père')}${lk(p.mereId,'Mère')}${lk(p.conjointId,'Conjoint(e)')}${sib.map(s=>lk(s.id,'Frère ou sœur')).join('')}${kids.map(c=>lk(c.id,'Enfant')).join('')}
+ ${tx('Biographie',p.bio)}${tx('Sources',p.sources)}${tx('Notes de recherche',p.notes)}
+ <h3 style="margin-top:14px">Documents référencés (${ds.length})</h3>${ds.map(d=>`<div class="li" onclick="docForm('${d.id}')"><span>${esc(d.titre)}</span><span class="tag">${esc(d.type)}</span></div>`).join('')||'<p class="mut">Aucun document lié à cette personne.</p>'}
+ <br><div class="row"><button class="s" onclick="addRel('${id}','parent')">+ Parent</button><button class="s" onclick="addRel('${id}','conjoint')">+ Conjoint(e)</button><button class="s" onclick="addRel('${id}','enfant')">+ Enfant</button><button class="s" onclick="addRel('${id}','frere')">+ Frère ou sœur</button></div><br>
+ <div class="row"><button class="p" onclick="form('${id}')">Modifier</button><button class="s" onclick="delPerson('${id}')">Supprimer</button></div><br><button class="s" style="width:100%" onclick="closeM()">Fermer</button>`)}
+
+// ---------- Arbre visuel ----------
+function treeView(){const A=S.people;if(!A.length)return`<div class="card">Aucune personne pour l’instant.<br><br><button class="g" onclick="form()">Ajouter la première personne</button></div>`;
+ const by=Object.fromEntries(A.map(p=>[p.id,p])),lv={},par=p=>[by[p.pereId],by[p.mereId]].filter(Boolean);
+ const pl=(p,d)=>d>40?0:(par(p).length?1+Math.max(...par(p).map(x=>L(x,d+1))):0),L=(p,d=0)=>lv[p.id]??(lv[p.id]=Math.max(pl(p,d),by[p.conjointId]?pl(by[p.conjointId],d):0));
+ A.forEach(p=>L(p));const W=150,H=60,GX=26,GY=64,rows={},pos={};A.forEach(p=>(rows[lv[p.id]]??=[]).push(p));
+ const lvls=Object.keys(rows).map(Number).sort((a,b)=>a-b),ord={};let maxW=0;
+ lvls.forEach(l=>{const key=p=>{const q=par(p).map(x=>pos[x.id]?.x).filter(v=>v!=null);return q.length?q.reduce((a,b)=>a+b)/q.length:1e9},
+  s=[...rows[l]].sort((a,b)=>key(a)-key(b)||nm(a).localeCompare(nm(b))),o=[],seen={};
+  s.forEach(p=>{if(seen[p.id])return;seen[p.id]=1;o.push(p);const c=by[p.conjointId];if(c&&!seen[c.id]&&lv[c.id]===l){seen[c.id]=1;o.push(c)}});
+  ord[l]=o;o.forEach((p,i)=>pos[p.id]={x:i*(W+GX)});maxW=Math.max(maxW,o.length*(W+GX))});
+ lvls.forEach(l=>{const o=ord[l],off=(maxW-o.length*(W+GX))/2+GX/2;o.forEach(p=>{pos[p.id].x+=off;pos[p.id].y=GY/2+l*(H+GY)})});
+ const ht=lvls.length*(H+GY)+GY/2;let svg='';
+ A.forEach(p=>{const a=par(p).map(x=>pos[x.id]);if(!a.length)return;const px=a.reduce((s,v)=>s+v.x+W/2,0)/a.length,py=Math.max(...a.map(v=>v.y))+H,c=pos[p.id],my=(py+c.y)/2;
+  svg+=`<path d="M${px} ${py}V${my}H${c.x+W/2}V${c.y}" fill="none" stroke="#C9A24B" stroke-width="2"/>`});
+ A.forEach(p=>{const c=by[p.conjointId];if(c&&p.id<c.id&&lv[c.id]===lv[p.id]){const a=pos[p.id],b=pos[c.id],[l,r]=a.x<b.x?[a,b]:[b,a];svg+=`<path d="M${l.x+W} ${l.y+H/2}H${r.x}" stroke="#16335d" stroke-width="2" stroke-dasharray="4 3"/>`}});
+ return`<p class="mut">Touchez une personne pour ouvrir sa fiche. Trait doré : filiation. Trait bleu pointillé : conjoints.</p><div class="tree" style="height:${Math.min(ht+10,640)}px"><div style="position:relative;width:${maxW}px;height:${ht}px"><svg width="${maxW}" height="${ht}" style="position:absolute;left:0;top:0">${svg}</svg>
+ ${A.map(p=>`<div class="pc" style="left:${pos[p.id].x}px;top:${pos[p.id].y}px" onclick="fiche('${p.id}')"><b>${esc(nm(p))}</b><span>${life(p)||'dates non renseignées'}</span></div>`).join('')}</div></div>`}
+
+// ---------- Analyse ----------
+function dups(){const o=[];for(let i=0;i<S.people.length;i++)for(let j=i+1;j<S.people.length;j++){const a=S.people[i],b=S.people[j];
+ if(norm(a.prenom+' '+a.nom)===norm(b.prenom+' '+b.nom)&&(!yr(a.naissance)||!yr(b.naissance)||yr(a.naissance)===yr(b.naissance)))o.push([a,b])}return o}
+function missing(){const o=[];S.people.forEach(p=>{const m=[];if(!p.naissance)m.push('date de naissance');if(!p.lieuNaissance)m.push('lieu de naissance');if(!p.pereId&&!p.mereId)m.push('parents non renseignés');if(!p.sources)m.push('source');if(m.length)o.push([p,m])});return o}
+function dupHtml(){return dups().map(([a,b])=>`<div class="warn">Doublon possible : <a href="#" onclick="fiche('${a.id}');return false">${esc(nm(a))}</a> et <a href="#" onclick="fiche('${b.id}');return false">${esc(nm(b))}</a>. À vérifier : rien n’est fusionné automatiquement.</div>`).join('')}
+function dashView(){const n=S.people.length,done=S.people.filter(p=>p.naissance&&p.lieuNaissance&&p.sources).length,pct=n?Math.round(done/n*100):0,mi=missing();
+ const rec=[...S.people.map(p=>({t:ms(p.updatedAt||p.createdAt),l:'Fiche : '+esc(nm(p)),f:`fiche('${p.id}')`})),...S.docs.map(d=>({t:ms(d.updatedAt||d.createdAt),l:'Document : '+esc(d.titre),f:`docForm('${d.id}')`}))].sort((a,b)=>b.t-a.t).slice(0,6);
+ return`${n?'':`<div class="card"><h3>Pour commencer</h3><p>1. Ajoutez une première personne : vous-même, un parent ou un grand-parent.<br>2. Depuis sa fiche, ajoutez ses parents, ses enfants, son conjoint, ses frères et sœurs.<br>3. Notez vos sources et référencez vos documents dans l’onglet Archives.</p><button class="g" onclick="form()">Ajouter une personne</button></div>`}
+ <div class="grid"><div class="card"><div class="big">${n}</div>personnes enregistrées</div><div class="card"><div class="big">${S.docs.length}</div>documents référencés</div><div class="card"><div class="big">${pct} %</div>fiches complètes<div class="bar"><i style="width:${pct}%"></i></div><div class="mut">Naissance, lieu et source renseignés</div></div></div><br>
+ <div class="card"><h3>Dernières modifications</h3>${rec.map(r=>`<div class="li" onclick="${r.f}"><span>${r.l}</span><span class="mut">${frd(r.t)}</span></div>`).join('')||'<p class="mut">Rien pour l’instant.</p>'}</div>
+ <div class="card"><h3>À vérifier</h3><br>${dupHtml()}${mi.slice(0,8).map(([p,m])=>`<div class="warn"><a href="#" onclick="fiche('${p.id}');return false">${esc(nm(p))}</a> : ${m.join(', ')}</div>`).join('')||'<p class="mut">Rien à signaler.</p>'}${mi.length>8?`<p class="mut">et ${mi.length-8} autres fiches incomplètes</p>`:''}</div>
+ <button class="s" onclick="delTree()">Supprimer cet arbre</button>`}
+function listView(){const q=norm(S.q),A=S.people.filter(p=>!q||norm([p.prenom,p.nom,p.naissance,p.lieuNaissance,p.deces,p.lieuDeces,p.mariage,p.lieuMariage].join(' ')).includes(q)).sort((a,b)=>nm(a).localeCompare(nm(b)));
+ return`<div class="row"><input id="q" placeholder="Rechercher : nom, prénom, date ou lieu" value="${esc(S.q)}" oninput="S.q=this.value;render(1)"><button class="g" style="flex:0;white-space:nowrap" onclick="form()">+ Personne</button></div>${dupHtml()}
+ <div class="card">${A.map(p=>`<div class="li" onclick="fiche('${p.id}')"><div><b>${esc(nm(p))}</b><div class="mut">${esc(p.lieuNaissance||'')}</div></div><span class="mut">${life(p)}</span></div>`).join('')||'<p class="mut">Aucun résultat.</p>'}</div>`}
+
+// ---------- Archives (références de documents, sans fichiers) ----------
+function docForm(id){const d=id?S.docs.find(x=>x.id===id):{},f=(k,l,ph='',max=200)=>`<label>${l}</label><input id="d_${k}" maxlength="${max}" value="${esc(d[k])}" placeholder="${ph}">`;if(id&&!d)return;
+ openM(`<h2>${id?'Modifier le document':'Référencer un document'}</h2><p class="mut">Vous enregistrez ici la description du document et où le retrouver. Le fichier lui-même n’est pas stocké dans GeneaCloud.</p>
+ ${f('titre','Nom du document','Ex. Acte de naissance de …')}<label>Type</label><select id="d_type">${TYPES.map(t=>`<option${d.type===t?' selected':''}>${t}</option>`).join('')}</select>
+ <label>Personne concernée</label><select id="d_personId">${opts(d.personId)}</select>${f('famille','Famille concernée','Famille …')}${f('reference','Référence administrative ou foncière','N° d’acte, cadastre, archives de …')}${f('date','Date du document','JJ/MM/AAAA ou année',40)}
+ <label>Commentaire (où le trouver, état, remarques)</label><textarea id="d_commentaire" maxlength="2000">${esc(d.commentaire)}</textarea>
+ <div class="row"><button class="s" onclick="closeM()">Annuler</button>${id?`<button class="s" onclick="delDoc('${id}')">Supprimer</button>`:''}<button class="g" onclick="saveDoc('${id||''}')">Enregistrer</button></div>`)}
+async function saveDoc(id){const g=k=>$('#d_'+k).value.trim(),d={titre:g('titre'),type:g('type'),personId:g('personId'),famille:g('famille'),reference:g('reference'),date:g('date'),commentaire:g('commentaire'),updatedAt:TS};
+ if(!d.titre)return alert('Donnez un nom au document.');try{if(id)await col('docs').doc(id).update(d);else await col('docs').doc().set({...d,createdAt:TS});closeM()}catch(e){fail(e)}}
+async function delDoc(id){if(!confirm('Supprimer cette référence de document ?'))return;try{await col('docs').doc(id).delete();closeM()}catch(e){fail(e)}}
+function docsView(){const g={};S.docs.forEach(d=>(g[d.famille||'Famille non précisée']??=[]).push(d));
+ return`<div class="warn">Cette section sert à <b>référencer</b> vos documents (actes, photos, titres fonciers) : nom, numéro, date, où les retrouver. Les fichiers eux-mêmes ne sont pas enregistrés ici : gardez-les dans votre téléphone ou un album sauvegardé.</div><button class="g" onclick="docForm()">+ Référencer un document</button><br><br>
+ ${Object.keys(g).sort().map(k=>`<div class="card"><h3>${esc(k)}</h3>${g[k].map(d=>`<div class="li" onclick="docForm('${d.id}')"><div><b>${esc(d.titre)}</b><div class="mut">${d.personId&&P(d.personId)?esc(nm(P(d.personId))):'Aucune personne liée'}${d.date?' · '+esc(d.date):''}${d.reference?' · '+esc(d.reference):''}</div>${d.commentaire?`<div class="mut">${esc(d.commentaire)}</div>`:''}</div><span class="tag">${esc(d.type)}</span></div>`).join('')}</div>`).join('')||'<div class="card mut">Aucun document référencé.</div>'}`}
+
+// ---------- Interface ----------
+function openM(h){$('#modal').innerHTML='<div>'+h+'</div>';$('#modal').classList.add('on')}
+function closeM(){$('#modal').classList.remove('on');$('#modal').innerHTML=''}
+$('#modal').onclick=e=>{if(e.target.id==='modal')closeM()};
+function render(keep){if(!S.u){app.innerHTML=authView();return}
+ const tabs=[['dash','Tableau de bord'],['tree','Arbre'],['list','Personnes'],['docs','Archives']];
+ let h=`<header><div class="logo">Genea<b>Cloud</b></div>${S.tid?'<button onclick="pickTree(null)">Mes arbres</button>':''}<button onclick="auth.signOut()">Déconnexion</button></header>`;
+ if(!S.tid)h+=homeView();else if(T())h+=`<nav>${tabs.map(t=>`<button class="${S.v===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav><main><h2>${esc(T().name)}</h2><br>${{dash:dashView,tree:treeView,list:listView,docs:docsView}[S.v]()}</main>`;
+ const f=keep&&document.activeElement&&document.activeElement.id==='q';app.innerHTML=h;if(f){const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
+</script></body></html>
