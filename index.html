@@ -95,7 +95,7 @@ ${S.trees.map(t=>`<div class="card li" onclick="pickTree('${t.id}')"><b>${esc(t.
 
 // ---------- Personnes ----------
 function opts(sel,ex){return'<option value="">— Non renseigné —</option>'+S.people.filter(p=>p.id!==ex).sort((a,b)=>nm(a).localeCompare(nm(b))).map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${esc(nm(p))} ${life(p)}</option>`).join('')}
-function form(id,pre={},link){const p=id?P(id):pre,fld=(k,l,ph='',max=100)=>`<label>${l}</label><input id="f_${k}" maxlength="${max}" value="${esc(p[k])}" placeholder="${ph}">`;
+function openPersonForm(id,pre={},link){const p=id?P(id):pre,fld=(k,l,ph='',max=100)=>`<label>${l}</label><input id="f_${k}" maxlength="${max}" value="${esc(p[k])}" placeholder="${ph}">`;
  S.link=link||null;openM(`<h2>${id?'Modifier la fiche':'Nouvelle personne'}</h2><p class="mut">Écrivez les noms et les lieux tels qu’ils figurent dans l’acte. Laissez vide ce que vous ne savez pas : rien n’est déduit à votre place.</p>
  <div class="row">${fld('prenom','Prénom(s)')}${fld('nom','Nom')}</div>
  <label>Sexe</label><select id="f_sexe">${[['','Non précisé'],['F','Femme'],['M','Homme']].map(a=>`<option value="${a[0]}"${p.sexe===a[0]?' selected':''}>${a[1]}</option>`).join('')}</select>
@@ -118,10 +118,10 @@ async function savePerson(id){const f=k=>$('#f_'+k).value.trim(),d={};
  if(S.link&&!id)b.update(C.doc(S.link.of),{[d.sexe==='F'?'mereId':'pereId']:ref.id,updatedAt:TS});
  try{await b.commit();closeM()}catch(e){fail(e)}}
 function addRel(id,k){const p=P(id),pre={};
- if(k==='enfant'){const f=p.sexe==='F'?'mereId':'pereId',g=f==='mereId'?'pereId':'mereId';pre[f]=id;if(p.conjointId)pre[g]=p.conjointId;if(p.sexe==='M')pre.nom=p.nom;form(null,pre)}
- else if(k==='frere'){if(!p.pereId&&!p.mereId)return alert('Pour ajouter un frère ou une sœur, renseignez d’abord le père ou la mère de '+nm(p)+'.');form(null,{nom:p.nom,pereId:p.pereId||'',mereId:p.mereId||''})}
- else if(k==='conjoint')form(null,{conjointId:id});
- else form(null,{nom:p.nom},{of:id})}
+ if(k==='enfant'){const f=p.sexe==='F'?'mereId':'pereId',g=f==='mereId'?'pereId':'mereId';pre[f]=id;if(p.conjointId)pre[g]=p.conjointId;if(p.sexe==='M')pre.nom=p.nom;openPersonForm(null,pre)}
+ else if(k==='frere'){if(!p.pereId&&!p.mereId)return alert('Pour ajouter un frère ou une sœur, renseignez d’abord le père ou la mère de '+nm(p)+'.');openPersonForm(null,{nom:p.nom,pereId:p.pereId||'',mereId:p.mereId||''})}
+ else if(k==='conjoint')openPersonForm(null,{conjointId:id});
+ else openPersonForm(null,{nom:p.nom},{of:id})}
 async function delPerson(id){if(!confirm('Supprimer cette fiche ? Les liens vers cette personne seront retirés. Les références de documents restent.'))return;
  const b=db.batch(),C=col('people');b.delete(C.doc(id));
  S.people.forEach(p=>['pereId','mereId','conjointId'].forEach(k=>{if(p[k]===id)b.update(C.doc(p.id),{[k]:'',updatedAt:TS})}));
@@ -137,7 +137,7 @@ function fiche(id){const p=P(id);if(!p)return;const kids=S.people.filter(c=>c.pe
  ${tx('Biographie',p.bio)}${tx('Sources',p.sources)}${tx('Notes de recherche',p.notes)}
  <h3 style="margin-top:14px">Documents référencés (${ds.length})</h3>${ds.map(d=>`<div class="li" onclick="docForm('${d.id}')"><span>${esc(d.titre)}</span><span class="tag">${esc(d.type)}</span></div>`).join('')||'<p class="mut">Aucun document lié à cette personne.</p>'}
  <br><div class="row"><button class="s" onclick="addRel('${id}','parent')">+ Parent</button><button class="s" onclick="addRel('${id}','conjoint')">+ Conjoint(e)</button><button class="s" onclick="addRel('${id}','enfant')">+ Enfant</button><button class="s" onclick="addRel('${id}','frere')">+ Frère ou sœur</button></div><br>
- <div class="row"><button class="p" onclick="form('${id}')">Modifier</button><button class="s" onclick="delPerson('${id}')">Supprimer</button></div><br><button class="s" style="width:100%" onclick="closeM()">Fermer</button>`)}
+ <div class="row"><button class="p" onclick="openPersonForm('${id}')">Modifier</button><button class="s" onclick="delPerson('${id}')">Supprimer</button></div><br><button class="s" style="width:100%" onclick="closeM()">Fermer</button>`)}
 
 // ---------- Arbre visuel ----------
 function treeView(){const A=S.people;if(!A.length)return`<div class="card">Aucune personne pour l’instant.<br><br><button class="g" onclick="alert(typeof form)">Ajouter la première personne</button></div>`;
@@ -164,13 +164,13 @@ function missing(){const o=[];S.people.forEach(p=>{const m=[];if(!p.naissance)m.
 function dupHtml(){return dups().map(([a,b])=>`<div class="warn">Doublon possible : <a href="#" onclick="fiche('${a.id}');return false">${esc(nm(a))}</a> et <a href="#" onclick="fiche('${b.id}');return false">${esc(nm(b))}</a>. À vérifier : rien n’est fusionné automatiquement.</div>`).join('')}
 function dashView(){const n=S.people.length,done=S.people.filter(p=>p.naissance&&p.lieuNaissance&&p.sources).length,pct=n?Math.round(done/n*100):0,mi=missing();
  const rec=[...S.people.map(p=>({t:ms(p.updatedAt||p.createdAt),l:'Fiche : '+esc(nm(p)),f:`fiche('${p.id}')`})),...S.docs.map(d=>({t:ms(d.updatedAt||d.createdAt),l:'Document : '+esc(d.titre),f:`docForm('${d.id}')`}))].sort((a,b)=>b.t-a.t).slice(0,6);
- return`${n?'':`<div class="card"><h3>Pour commencer</h3><p>1. Ajoutez une première personne : vous-même, un parent ou un grand-parent.<br>2. Depuis sa fiche, ajoutez ses parents, ses enfants, son conjoint, ses frères et sœurs.<br>3. Notez vos sources et référencez vos documents dans l’onglet Archives.</p><button class="g" onclick="form()">Ajouter une personne</button></div>`}
+ return`${n?'':`<div class="card"><h3>Pour commencer</h3><p>1. Ajoutez une première personne : vous-même, un parent ou un grand-parent.<br>2. Depuis sa fiche, ajoutez ses parents, ses enfants, son conjoint, ses frères et sœurs.<br>3. Notez vos sources et référencez vos documents dans l’onglet Archives.</p><button class="g" onclick="openPersonForm()">Ajouter une personne</button></div>`}
  <div class="grid"><div class="card"><div class="big">${n}</div>personnes enregistrées</div><div class="card"><div class="big">${S.docs.length}</div>documents référencés</div><div class="card"><div class="big">${pct} %</div>fiches complètes<div class="bar"><i style="width:${pct}%"></i></div><div class="mut">Naissance, lieu et source renseignés</div></div></div><br>
  <div class="card"><h3>Dernières modifications</h3>${rec.map(r=>`<div class="li" onclick="${r.f}"><span>${r.l}</span><span class="mut">${frd(r.t)}</span></div>`).join('')||'<p class="mut">Rien pour l’instant.</p>'}</div>
  <div class="card"><h3>À vérifier</h3><br>${dupHtml()}${mi.slice(0,8).map(([p,m])=>`<div class="warn"><a href="#" onclick="fiche('${p.id}');return false">${esc(nm(p))}</a> : ${m.join(', ')}</div>`).join('')||'<p class="mut">Rien à signaler.</p>'}${mi.length>8?`<p class="mut">et ${mi.length-8} autres fiches incomplètes</p>`:''}</div>
  <button class="s" onclick="delTree()">Supprimer cet arbre</button>`}
 function listView(){const q=norm(S.q),A=S.people.filter(p=>!q||norm([p.prenom,p.nom,p.naissance,p.lieuNaissance,p.deces,p.lieuDeces,p.mariage,p.lieuMariage].join(' ')).includes(q)).sort((a,b)=>nm(a).localeCompare(nm(b)));
- return`<div class="row"><input id="q" placeholder="Rechercher : nom, prénom, date ou lieu" value="${esc(S.q)}" oninput="S.q=this.value;render(1)"><button class="g" style="flex:0;white-space:nowrap" onclick="form()">+ Personne</button></div>${dupHtml()}
+ return`<div class="row"><input id="q" placeholder="Rechercher : nom, prénom, date ou lieu" value="${esc(S.q)}" oninput="S.q=this.value;render(1)"><button class="g" style="flex:0;white-space:nowrap" onclick="openPersonForm()">+ Personne</button></div>${dupHtml()}
  <div class="card">${A.map(p=>`<div class="li" onclick="fiche('${p.id}')"><div><b>${esc(nm(p))}</b><div class="mut">${esc(p.lieuNaissance||'')}</div></div><span class="mut">${life(p)}</span></div>`).join('')||'<p class="mut">Aucun résultat.</p>'}</div>`}
 
 // ---------- Archives (références de documents, sans fichiers) ----------
