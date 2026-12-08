@@ -140,7 +140,7 @@ function fiche(id){const p=P(id);if(!p)return;const kids=S.people.filter(c=>c.pe
  <div class="row"><button class="p" onclick="form('${id}')">Modifier</button><button class="s" onclick="delPerson('${id}')">Supprimer</button></div><br><button class="s" style="width:100%" onclick="closeM()">Fermer</button>`)}
 
 // ---------- Arbre visuel ----------
-function treeView(){const A=S.people;if(!A.length)return`<div class="card">Aucune personne pour l’instant.<br><br><button class="g" onclick="form()">Ajouter la première personne</button></div>`;
+function treeView(){const A=S.people;if(!A.length)return`<div class="card">Aucune personne pour l’instant.<br><br><button class="g" onclick="alert(typeof form)">Ajouter la première personne</button></div>`;
  const by=Object.fromEntries(A.map(p=>[p.id,p])),lv={},par=p=>[by[p.pereId],by[p.mereId]].filter(Boolean);
  const pl=(p,d)=>d>40?0:(par(p).length?1+Math.max(...par(p).map(x=>L(x,d+1))):0),L=(p,d=0)=>lv[p.id]??(lv[p.id]=Math.max(pl(p,d),by[p.conjointId]?pl(by[p.conjointId],d):0));
  A.forEach(p=>L(p));const W=150,H=60,GX=26,GY=64,rows={},pos={};A.forEach(p=>(rows[lv[p.id]]??=[]).push(p));
