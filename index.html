@@ -156,38 +156,108 @@ function printTree(){
  w.focus();
  setTimeout(()=>w.print(),500);
   }
-  function printAscending(){
+  
+function printAscending(){
  const start=prompt("Entre le nom de la personne de départ :");
  if(!start)return;
+
  const people=S.people;
  const root=people.find(p=>nm(p).toLowerCase()===start.trim().toLowerCase());
  if(!root)return alert("Personne introuvable dans l'arbre.");
+
  const by=Object.fromEntries(people.map(p=>[p.id,p]));
- let html=`<h2>Arbre généalogique ascendant</h2>`;
- let current=[root];
- for(let gen=1;gen<=5;gen++){
-  html+=`<section><h3>Génération ${gen}</h3><div class="generation">`;
-  html+=current.map(p=>`<div class="person">${esc(nm(p))}<small>${life(p)||""}</small></div>`).join("");
-  html+=`</div></section>`;
-  current=current.flatMap(p=>[by[p.pereId],by[p.mereId]].filter(Boolean));
-  if(!current.length)break;
+ const levels=[[root]];
+
+ for(let gen=1;gen<5;gen++){
+  const previous=levels[gen-1];
+  const next=[];
+  previous.forEach(p=>{
+   next.push(p ? by[p.pereId]||null : null);
+   next.push(p ? by[p.mereId]||null : null);
+  });
+  levels.push(next);
  }
+
+ const W=3200;
+ const H=1050;
+ const boxW=170;
+ const boxH=76;
+
+ function pos(gen,i){
+  const slots=Math.pow(2,gen);
+  return {
+   x:(i+0.5)*W/slots,
+   y:860-gen*200
+  };
+ }
+
+ let lines="";
+ let boxes="";
+
+ for(let gen=0;gen<4;gen++){
+  levels[gen].forEach((child,i)=>{
+   if(!child)return;
+   const c=pos(gen,i);
+   [0,1].forEach(side=>{
+    const parent=levels[gen+1][i*2+side];
+    if(!parent)return;
+    const p=pos(gen+1,i*2+side);
+    lines+=`<line x1="${c.x}" y1="${c.y}" x2="${p.x}" y2="${p.y+boxH}" stroke="#333" stroke-width="2"/>`;
+   });
+  });
+ }
+
+ levels.forEach((level,gen)=>{
+  level.forEach((person,i)=>{
+   if(!person)return;
+   const p=pos(gen,i);
+   const name=esc(nm(person));
+   const dates=esc(String(life(person)||""));
+   boxes+=`
+    <rect x="${p.x-boxW/2}" y="${p.y}" width="${boxW}" height="${boxH}" rx="7" fill="white" stroke="#222" stroke-width="2"/>
+    <text x="${p.x}" y="${p.y+29}" text-anchor="middle" font-size="15" font-weight="bold">${name}</text>
+    <text x="${p.x}" y="${p.y+52}" text-anchor="middle" font-size="12">${dates}</text>
+   `;
+  });
+ });
+
  const w=window.open("","_blank");
  if(!w)return alert("Autorise les fenêtres pop-up.");
- w.document.write(`<html><head><title>Arbre ascendant</title><style>
- @page{size:A4 landscape;margin:10mm}
- body{font-family:Arial;padding:10px;color:#222}
- h2{text-align:center}
- section{margin:12px 0;border-bottom:1px solid #aaa;padding-bottom:8px}
- h3{font-size:13px}
- .generation{display:flex;flex-wrap:wrap;gap:6px}
- .person{border:1px solid #333;padding:6px;min-width:100px;text-align:center;font-size:11px}
- small{display:block;margin-top:4px}
- </style></head><body>${html}</body></html>`);
+
+ const pages=[
+  {x:0,label:"Feuille 1 - branche gauche"},
+  {x:1500,label:"Feuille 2 - branche droite"}
+ ];
+
+ w.document.write(`<!DOCTYPE html>
+ <html><head><title>Arbre ascendant - GeneaCloud</title>
+ <style>
+ @page{size:A4 landscape;margin:8mm}
+ body{font-family:Arial,sans-serif;color:#222;margin:0}
+ .page{
+  width:100%;
+  height:180mm;
+  page-break-after:always;
+  break-after:page;
+  text-align:center;
+ }
+ .page:last-child{page-break-after:auto;break-after:auto}
+ h2{font-size:17px;margin:0 0 8px}
+ svg{width:100%;height:165mm;display:block}
+ </style></head><body>
+ ${pages.map(page=>`
+ <div class="page">
+ <h2>Arbre ascendant - ${page.label}</h2>
+ <svg viewBox="${page.x} 0 1700 ${H}" xmlns="http://www.w3.org/2000/svg">
+ ${lines}${boxes}
+ </svg></div>`).join("")}
+ </body></html>`);
+
  w.document.close();
  w.focus();
- setTimeout(()=>w.print(),500);
-  }
+ setTimeout(()=>w.print(),700);
+}
+  
 // ---------- Arbre visuel ----------
 function treeView(){const A=S.people;if(!A.length)return`<div class="card">Aucune personne pour l’instant.<br><br><button class="g" onclick="alert(typeof form)">Ajouter la première personne</button></div>`;
  const by=Object.fromEntries(A.map(p=>[p.id,p])),lv={},par=p=>[by[p.pereId],by[p.mereId]].filter(Boolean);
