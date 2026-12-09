@@ -156,6 +156,38 @@ function printTree(){
  w.focus();
  setTimeout(()=>w.print(),500);
   }
+  function printAscending(){
+ const start=prompt("Entre le nom de la personne de départ :");
+ if(!start)return;
+ const people=S.people;
+ const root=people.find(p=>nm(p).toLowerCase()===start.trim().toLowerCase());
+ if(!root)return alert("Personne introuvable dans l'arbre.");
+ const by=Object.fromEntries(people.map(p=>[p.id,p]));
+ let html=`<h2>Arbre généalogique ascendant</h2>`;
+ let current=[root];
+ for(let gen=1;gen<=5;gen++){
+  html+=`<section><h3>Génération ${gen}</h3><div class="generation">`;
+  html+=current.map(p=>`<div class="person">${esc(nm(p))}<small>${life(p)||""}</small></div>`).join("");
+  html+=`</div></section>`;
+  current=current.flatMap(p=>[by[p.pereId],by[p.mereId]].filter(Boolean));
+  if(!current.length)break;
+ }
+ const w=window.open("","_blank");
+ if(!w)return alert("Autorise les fenêtres pop-up.");
+ w.document.write(`<html><head><title>Arbre ascendant</title><style>
+ @page{size:A4 landscape;margin:10mm}
+ body{font-family:Arial;padding:10px;color:#222}
+ h2{text-align:center}
+ section{margin:12px 0;border-bottom:1px solid #aaa;padding-bottom:8px}
+ h3{font-size:13px}
+ .generation{display:flex;flex-wrap:wrap;gap:6px}
+ .person{border:1px solid #333;padding:6px;min-width:100px;text-align:center;font-size:11px}
+ small{display:block;margin-top:4px}
+ </style></head><body>${html}</body></html>`);
+ w.document.close();
+ w.focus();
+ setTimeout(()=>w.print(),500);
+  }
 // ---------- Arbre visuel ----------
 function treeView(){const A=S.people;if(!A.length)return`<div class="card">Aucune personne pour l’instant.<br><br><button class="g" onclick="alert(typeof form)">Ajouter la première personne</button></div>`;
  const by=Object.fromEntries(A.map(p=>[p.id,p])),lv={},par=p=>[by[p.pereId],by[p.mereId]].filter(Boolean);
@@ -171,7 +203,8 @@ function treeView(){const A=S.people;if(!A.length)return`<div class="card">Aucun
  A.forEach(p=>{const a=par(p).map(x=>pos[x.id]);if(!a.length)return;const px=a.reduce((s,v)=>s+v.x+W/2,0)/a.length,py=Math.max(...a.map(v=>v.y))+H,c=pos[p.id],my=(py+c.y)/2;
   svg+=`<path d="M${px} ${py}V${my}H${c.x+W/2}V${c.y}" fill="none" stroke="#C9A24B" stroke-width="2"/>`});
  A.forEach(p=>{const c=by[p.conjointId];if(c&&p.id<c.id&&lv[c.id]===lv[p.id]){const a=pos[p.id],b=pos[c.id],[l,r]=a.x<b.x?[a,b]:[b,a];svg+=`<path d="M${l.x+W} ${l.y+H/2}H${r.x}" stroke="#16335d" stroke-width="2" stroke-dasharray="4 3"/>`}});
- return`<div class="card"><button class="g" onclick="printTree()">Aperçu / Imprimer l’arbre en PDF</button></div><p class="mut">Touchez une personne pour ouvrir sa fiche. Trait doré : filiation. Trait bleu pointillé : conjoints.</p><div class="tree" style="height:${Math.min(ht+10,640)}px"><div style="position:relative;width:${maxW}px;height:${ht}px"><svg width="${maxW}" height="${ht}" style="position:absolute;left:0;top:0">${svg}</svg>
+ return`<div class="card"><button class="g" onclick="printTree()">Arbre familial complet - PDF</button>
+<button class="g" onclick="printAscending()">Arbre ascendant - 5 générations</button></div><p class="mut">Touchez une personne pour ouvrir sa fiche. Trait doré : filiation. Trait bleu pointillé : conjoints.</p><div class="tree" style="height:${Math.min(ht+10,640)}px"><div style="position:relative;width:${maxW}px;height:${ht}px"><svg width="${maxW}" height="${ht}" style="position:absolute;left:0;top:0">${svg}</svg>
  ${A.map(p=>`<div class="pc" style="left:${pos[p.id].x}px;top:${pos[p.id].y}px" onclick="fiche('${p.id}')"><b>${esc(nm(p))}</b><span>${life(p)||'dates non renseignées'}</span></div>`).join('')}</div></div>`}
 
 // ---------- Analyse ----------
